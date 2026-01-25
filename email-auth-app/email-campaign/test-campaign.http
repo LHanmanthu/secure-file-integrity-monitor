@@ -1,0 +1,10 @@
+POST http://localhost:5000/api/campaign
+Content-Type: application/json
+X-API-KEY: ae59fa98d374d2c143157ee8c72b0d1f19a14e2eac86e2413c57988b579a6e0b
+
+{
+  "from": "pavansaivemula653@gmail.com",
+  "to": ["pavan.215.com@gmail.com"],
+  "subject": "🔑 OTP Test",
+  "html": "<h3>Your OTP is: <strong>123456</strong></h3>"
+}

@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Secure File Manager</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css">
+</head>
+
+<body>
+  <!-- Auth Container -->
+  <div class="auth-container" id="authContainer">
+    <!-- Login Form -->
+    <div class="auth-form" id="loginForm">
+      <h2>Login to Secure FileManager</h2>
+      <form onsubmit="handleLogin(event); return false;">
+        <div class="form-group">
+          <label for="loginEmail">Email</label>
+          <input type="email" id="loginEmail" name="email" autocomplete="email" required>
+        </div>
+        <div class="form-group" style="position:relative;">
+          <label for="loginPassword">Password</label>
+          <input type="password" id="loginPassword" name="password" autocomplete="current-password" required
+            minlength="6">
+          <span class="toggle-password" id="toggleLoginPassword" style="position:absolute;top:17px;right:12px;cursor:pointer;font-size:18px;color:#888;">
+            <i class="fa fa-eye" aria-hidden="true"></i>
+          </span>
+        </div>
+        <button type="submit" class="auth-btn">Login</button>
+      </form>
+      <p class="auth-switch">Don't have an account? <a href="#" onclick="toggleAuthForm('register')">Register</a></p>
+    </div>
+
+    <!-- Register Form -->
+    <div class="auth-form" id="registerForm" style="display: none;">
+      <h2>Create Account</h2>
+      <form onsubmit="return handleRegister(event)">
+        <div class="form-group">
+          <label for="registerName">Full Name</label>
+          <input type="text" id="registerName" name="name" autocomplete="name" required>
+        </div>
+        <div class="form-group">
+          <label for="registerEmail">Email</label>
+          <input type="email" id="registerEmail" name="email" autocomplete="email" required>
+        </div>
+        <div class="form-group" style="position:relative;">
+          <label for="registerPassword">Password</label>
+          <input type="password" id="registerPassword" name="password" autocomplete="new-password" required minlength="6">
+          <span class="toggle-password" id="toggleRegisterPassword" style="position:absolute;top:17px;right:12px;cursor:pointer;font-size:18px;color:#888;">
+            <i class="fa fa-eye" aria-hidden="true"></i>
+          </span>
+        </div>
+        <div class="form-group">
+          <label for="confirmPassword">Confirm Password</label>
+          <input type="password" id="confirmPassword" name="confirmPassword" autocomplete="new-password" required
+            minlength="6">
+          <span class="toggle-password" id="toggleConfirmPassword" style="position:absolute;top:17px;right:12px;cursor:pointer;font-size:18px;color:#888;">
+            <i class="fa fa-eye" aria-hidden="true"></i>
+          </span>
+        </div>
+        <button type="submit" class="auth-btn">Register</button>
+      </form>
+      <p class="auth-switch">Already have an account? <a href="#" onclick="toggleAuthForm('login')">Login</a></p>
+    </div>
+
+    <!-- OTP Verification Form -->
+    <div class="auth-form" id="otpForm" style="display: none;">
+      <h2>Enter OTP</h2>
+      <p class="otp-message" id="otpMessage">Please enter the OTP sent to your email</p>
+      <form onsubmit="return handleOTPVerification(event)">
+        <div class="form-group">
+          <input type="text" id="otpInput" name="otp" required maxlength="6" pattern="[0-9]{6}" inputmode="numeric"
+            autocomplete="one-time-code" placeholder="Enter 6-digit OTP">
+        </div>
+        <button type="submit" class="auth-btn">Verify OTP</button>
+        <button type="button" class="auth-btn secondary" onclick="resendOTP()">Resend OTP</button>
+        <button type="button" class="auth-btn secondary" onclick="toggleAuthForm('login')">Back to Login</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Verification Method Selection Modal -->
+  <div id="verificationModal" class="modal" style="display: none;">
+    <div class="modal-content">
+      <h3>Choose Verification Method</h3>
+      <p>How would you like to receive your OTP?</p>
+      <div class="verification-options">
+        <button class="verification-btn" onclick="selectVerificationMethod('email')">
+          <i class="fas fa-envelope"></i>
+          <span>Email</span>
+        </button>
+        <button class="verification-btn" onclick="selectVerificationMethod('sms')">
+          <i class="fas fa-sms"></i>
+          <span>SMS</span>
+        </button>
+      </div>
+      <button class="auth-btn secondary" onclick="closeVerificationModal()">Cancel</button>
+    </div>
+  </div>
+
+  <!-- Main App Container (hidden initially) -->
+  <div id="appContainer" style="display: none; padding: 20px;">
+    <h1 id="welcomeUser">Welcome!</h1>
+    <p>You have successfully logged in.</p>
+    <button onclick="logout()" style="padding: 10px 20px; background: #007bff; color: white; border: none; border-radius: 4px; cursor: pointer;">Logout</button>
+  </div>
+
+  <script src="auth.js"></script>
+  <script>
+    // Toggle password visibility for login
+    document.addEventListener('DOMContentLoaded', function() {
+      var loginPassword = document.getElementById('loginPassword');
+      var toggleLoginPassword = document.getElementById('toggleLoginPassword');
+      if (toggleLoginPassword && loginPassword) {
+        toggleLoginPassword.addEventListener('click', function() {
+          if (loginPassword.type === 'password') {
+            loginPassword.type = 'text';
+            toggleLoginPassword.innerHTML = '<i class="fa fa-eye-slash" aria-hidden="true"></i>';
+          } else {
+            loginPassword.type = 'password';
+            toggleLoginPassword.innerHTML = '<i class="fa fa-eye" aria-hidden="true"></i>';
+          }
+        });
+      }
+      // Toggle password visibility for register
+      var registerPassword = document.getElementById('registerPassword');
+      var toggleRegisterPassword = document.getElementById('toggleRegisterPassword');
+      if (toggleRegisterPassword && registerPassword) {
+        toggleRegisterPassword.addEventListener('click', function() {
+          if (registerPassword.type === 'password') {
+            registerPassword.type = 'text';
+            toggleRegisterPassword.innerHTML = '<i class="fa fa-eye-slash" aria-hidden="true"></i>';
+          } else {
+            registerPassword.type = 'password';
+            toggleRegisterPassword.innerHTML = '<i class="fa fa-eye" aria-hidden="true"></i>';
+          }
+        });
+      }
+      // Toggle password visibility for confirm password
+      var confirmPassword = document.getElementById('confirmPassword');
+      var toggleConfirmPassword = document.getElementById('toggleConfirmPassword');
+      if (toggleConfirmPassword && confirmPassword) {
+        toggleConfirmPassword.addEventListener('click', function() {
+          if (confirmPassword.type === 'password') {
+            confirmPassword.type = 'text';
+            toggleConfirmPassword.innerHTML = '<i class="fa fa-eye-slash" aria-hidden="true"></i>';
+          } else {
+            confirmPassword.type = 'password';
+            toggleConfirmPassword.innerHTML = '<i class="fa fa-eye" aria-hidden="true"></i>';
+          }
+        });
+      }
+    });
+  </script>
+</body>
+
+</html>
