@@ -24,7 +24,8 @@
           <label for="loginPassword">Password</label>
           <input type="password" id="loginPassword" name="password" autocomplete="current-password" required
             minlength="6">
-          <span class="toggle-password" id="toggleLoginPassword" style="position:absolute;top:17px;right:12px;cursor:pointer;font-size:18px;color:#888;">
+          <span class="toggle-password" id="toggleLoginPassword"
+            style="position:absolute;top:17px;right:12px;cursor:pointer;font-size:18px;color:#888;">
             <i class="fa fa-eye" aria-hidden="true"></i>
           </span>
         </div>
@@ -47,8 +48,10 @@
         </div>
         <div class="form-group" style="position:relative;">
           <label for="registerPassword">Password</label>
-          <input type="password" id="registerPassword" name="password" autocomplete="new-password" required minlength="6">
-          <span class="toggle-password" id="toggleRegisterPassword" style="position:absolute;top:17px;right:12px;cursor:pointer;font-size:18px;color:#888;">
+          <input type="password" id="registerPassword" name="password" autocomplete="new-password" required
+            minlength="6">
+          <span class="toggle-password" id="toggleRegisterPassword"
+            style="position:absolute;top:17px;right:12px;cursor:pointer;font-size:18px;color:#888;">
             <i class="fa fa-eye" aria-hidden="true"></i>
           </span>
         </div>
@@ -56,7 +59,8 @@
           <label for="confirmPassword">Confirm Password</label>
           <input type="password" id="confirmPassword" name="confirmPassword" autocomplete="new-password" required
             minlength="6">
-          <span class="toggle-password" id="toggleConfirmPassword" style="position:absolute;top:17px;right:12px;cursor:pointer;font-size:18px;color:#888;">
+          <span class="toggle-password" id="toggleConfirmPassword"
+            style="position:absolute;top:17px;right:12px;cursor:pointer;font-size:18px;color:#888;">
             <i class="fa fa-eye" aria-hidden="true"></i>
           </span>
         </div>
@@ -100,21 +104,74 @@
     </div>
   </div>
 
-  <!-- Main App Container (hidden initially) -->
-  <div id="appContainer" style="display: none; padding: 20px;">
-    <h1 id="welcomeUser">Welcome!</h1>
-    <p>You have successfully logged in.</p>
-    <button onclick="logout()" style="padding: 10px 20px; background: #007bff; color: white; border: none; border-radius: 4px; cursor: pointer;">Logout</button>
+  <!-- File Access OTP Modal -->
+  <div id="fileAccessOTPModal" class="modal" style="display: none;">
+    <div class="modal-content"
+      style="position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: white; padding: 30px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.3); min-width: 400px; z-index: 10001;">
+      <h3 id="fileAccessTitle" style="margin-top: 0;">File Access Verification</h3>
+      <p id="fileAccessMessage" style="color: #6c757d; margin-bottom: 20px;">Enter the OTP sent to your email to access
+        this file.</p>
+      <p id="fileAccessFilename" style="font-weight: bold; color: #007bff; margin-bottom: 20px;"></p>
+      <form id="fileAccessOTPForm" onsubmit="verifyFileAccessOTP(event); return false;">
+        <div class="form-group">
+          <input type="text" id="fileAccessOTPInput" name="otp" required maxlength="6" pattern="[0-9]{6}"
+            inputmode="numeric" autocomplete="one-time-code" placeholder="Enter 6-digit OTP"
+            style="width: 100%; padding: 10px; font-size: 16px; border: 1px solid #ced4da; border-radius: 4px;">
+        </div>
+        <div style="display: flex; gap: 10px; margin-top: 20px;">
+          <button type="submit" id="fileAccessSubmitBtn"
+            style="flex: 1; padding: 10px 20px; background: #28a745; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 16px;">
+            <i class="fas fa-check"></i> Verify & Download
+          </button>
+          <button type="button" onclick="closeFileAccessOTPModal()"
+            style="flex: 1; padding: 10px 20px; background: #6c757d; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 16px;">
+            <i class="fas fa-times"></i> Cancel
+          </button>
+        </div>
+      </form>
+    </div>
   </div>
+
+  <!-- Main App Container (hidden initially) -->
+  <div id="appContainer" style="display: none; padding: 20px; max-width: 1200px; margin: 0 auto;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+      <h1 id="welcomeUser">Welcome!</h1>
+      <button onclick="logout()"
+        style="padding: 10px 20px; background: #dc3545; color: white; border: none; border-radius: 4px; cursor: pointer;">Logout</button>
+    </div>
+
+    <!-- File Upload Section -->
+    <div style="background: #f8f9fa; padding: 20px; border-radius: 8px; margin-bottom: 20px;">
+      <h3 style="margin-top: 0;">Upload Files</h3>
+      <form id="uploadForm" onsubmit="handleFileUpload(event); return false;">
+        <input type="file" id="fileInput" multiple style="margin-bottom: 10px;">
+        <button type="submit"
+          style="padding: 10px 20px; background: #28a745; color: white; border: none; border-radius: 4px; cursor: pointer;">
+          <i class="fas fa-upload"></i> Upload
+        </button>
+      </form>
+    </div>
+
+    <!-- File List Section -->
+    <div style="background: white; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
+      <div style="padding: 20px; border-bottom: 1px solid #dee2e6;">
+        <h3 style="margin: 0;">My Files</h3>
+      </div>
+      <div id="fileListContainer" style="padding: 20px;">
+        <p style="text-align: center; color: #6c757d;">Loading files...</p>
+      </div>
+    </div>
+  </div>
+
 
   <script src="auth.js"></script>
   <script>
     // Toggle password visibility for login
-    document.addEventListener('DOMContentLoaded', function() {
+    document.addEventListener('DOMContentLoaded', function () {
       var loginPassword = document.getElementById('loginPassword');
       var toggleLoginPassword = document.getElementById('toggleLoginPassword');
       if (toggleLoginPassword && loginPassword) {
-        toggleLoginPassword.addEventListener('click', function() {
+        toggleLoginPassword.addEventListener('click', function () {
           if (loginPassword.type === 'password') {
             loginPassword.type = 'text';
             toggleLoginPassword.innerHTML = '<i class="fa fa-eye-slash" aria-hidden="true"></i>';
@@ -128,7 +185,7 @@
       var registerPassword = document.getElementById('registerPassword');
       var toggleRegisterPassword = document.getElementById('toggleRegisterPassword');
       if (toggleRegisterPassword && registerPassword) {
-        toggleRegisterPassword.addEventListener('click', function() {
+        toggleRegisterPassword.addEventListener('click', function () {
           if (registerPassword.type === 'password') {
             registerPassword.type = 'text';
             toggleRegisterPassword.innerHTML = '<i class="fa fa-eye-slash" aria-hidden="true"></i>';
@@ -142,7 +199,7 @@
       var confirmPassword = document.getElementById('confirmPassword');
       var toggleConfirmPassword = document.getElementById('toggleConfirmPassword');
       if (toggleConfirmPassword && confirmPassword) {
-        toggleConfirmPassword.addEventListener('click', function() {
+        toggleConfirmPassword.addEventListener('click', function () {
           if (confirmPassword.type === 'password') {
             confirmPassword.type = 'text';
             toggleConfirmPassword.innerHTML = '<i class="fa fa-eye-slash" aria-hidden="true"></i>';

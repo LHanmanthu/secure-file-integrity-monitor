@@ -2,6 +2,6 @@
   "name": "Hanmanthu",
   "email": "lhanmanthu360@gmail.com",
   "password": "$2b$10$T37z1hyyU921qekKsgu8tuDJwt25sKTCunKWIiraHYsLe2JJYXRpu",
-  "loginOTP": "357290",
-  "loginOTPExpiry": 1769334903570
+  "loginOTP": null,
+  "loginOTPExpiry": null
 }

@@ -230,10 +230,196 @@ app.post("/api/auth/resend-otp", async (req, res) => {
   }
 });
 
-// ====== Token Verification ======
-app.get("/api/auth/verify-token", protect, (req, res) => {
-  res.json({ success: true, user: { email: req.user.email } });
+// ====== File Management Endpoints ======
+const multer = require("multer");
+
+// Configure multer for file uploads
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    const sharedFolderPath = path.join(process.cwd(), "uploads", "shared");
+    if (!fs.existsSync(sharedFolderPath)) fs.mkdirSync(sharedFolderPath, { recursive: true });
+    cb(null, sharedFolderPath);
+  },
+  filename: (req, file, cb) => {
+    cb(null, file.originalname);
+  }
 });
+
+const upload = multer({ storage });
+
+// List all files in user's folder
+app.get("/api/files", protect, (req, res) => {
+  try {
+    const sharedFolderPath = path.join(process.cwd(), "uploads", "shared");
+
+    if (!fs.existsSync(sharedFolderPath)) {
+      return res.json({ success: true, files: [] });
+    }
+
+    const files = fs.readdirSync(sharedFolderPath).map(filename => {
+      const filePath = path.join(sharedFolderPath, filename);
+      const stats = fs.statSync(filePath);
+      return {
+        name: filename,
+        size: stats.size,
+        modified: stats.mtime
+      };
+    });
+
+    res.json({ success: true, files });
+  } catch (err) {
+    console.error("Error listing files:", err);
+    res.status(500).json({ success: false, message: "Failed to list files" });
+  }
+});
+
+// Request OTP for file access
+app.post("/api/files/request-access-otp", protect, async (req, res) => {
+  try {
+    const { filename, type = "access" } = req.body;
+    const email = req.user.email;
+    const filePath = path.join(userDirectory, `${email}.json`);
+
+    if (!fs.existsSync(filePath)) {
+      return res.status(404).json({ success: false, message: "User not found" });
+    }
+
+    const userData = JSON.parse(fs.readFileSync(filePath));
+
+    // Generate 6-digit OTP
+    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    userData.fileAccessOTP = otp;
+    userData.fileAccessOTPExpiry = Date.now() + 5 * 60 * 1000; // 5 minutes
+    userData.fileAccessFilename = filename;
+    fs.writeFileSync(filePath, JSON.stringify(userData, null, 2));
+
+    // Send OTP via email
+    const actionText = type === "delete" ? "delete" : "access";
+    const subject = type === "delete" ? "File Deletion OTP" : "File Access OTP";
+
+    const emailSent = await sendEmail(
+      email,
+      subject,
+      `Your OTP to ${actionText} ${filename} is: ${otp}`,
+      `<p>Your OTP to <strong>${actionText}</strong> <strong>${filename}</strong> is: <strong>${otp}</strong></p><p>This OTP will expire in 5 minutes.</p>`
+    );
+
+    if (!emailSent.success) {
+      return res.status(500).json({ success: false, message: "Failed to send OTP" });
+    }
+
+    res.json({ success: true, message: "OTP sent to your email" });
+  } catch (err) {
+    console.error("Error requesting file access OTP:", err);
+    res.status(500).json({ success: false, message: "Failed to generate OTP" });
+  }
+});
+
+// Verify OTP for file access
+app.post("/api/files/verify-access-otp", protect, (req, res) => {
+  try {
+    const { otp, filename } = req.body;
+    const email = req.user.email;
+    const filePath = path.join(userDirectory, `${email}.json`);
+
+    if (!fs.existsSync(filePath)) {
+      return res.status(404).json({ success: false, message: "User not found" });
+    }
+
+    const userData = JSON.parse(fs.readFileSync(filePath));
+    const storedOTP = String(userData.fileAccessOTP || "");
+    const providedOTP = String(otp || "");
+
+    if (storedOTP !== providedOTP) {
+      return res.status(400).json({ success: false, message: "Invalid OTP" });
+    }
+
+    if (Date.now() > userData.fileAccessOTPExpiry) {
+      return res.status(400).json({ success: false, message: "OTP expired" });
+    }
+
+    if (userData.fileAccessFilename !== filename) {
+      return res.status(400).json({ success: false, message: "OTP not valid for this file" });
+    }
+
+    // Clear OTP after successful verification
+    userData.fileAccessOTP = null;
+    userData.fileAccessOTPExpiry = null;
+    userData.fileAccessFilename = null;
+    fs.writeFileSync(filePath, JSON.stringify(userData, null, 2));
+
+    res.json({ success: true, message: "OTP verified successfully" });
+  } catch (err) {
+    console.error("Error verifying file access OTP:", err);
+    res.status(500).json({ success: false, message: "Failed to verify OTP" });
+  }
+});
+
+
+// Download a specific file
+app.get("/api/files/:filename", protect, (req, res) => {
+  try {
+    const sharedFolderPath = path.join(process.cwd(), "uploads", "shared");
+    const filePath = path.join(sharedFolderPath, req.params.filename);
+
+    // Security check: ensure file is within shared folder
+    if (!filePath.startsWith(sharedFolderPath)) {
+      return res.status(403).json({ success: false, message: "Access denied" });
+    }
+
+    if (!fs.existsSync(filePath)) {
+      return res.status(404).json({ success: false, message: "File not found" });
+    }
+
+    res.download(filePath);
+  } catch (err) {
+    console.error("Error downloading file:", err);
+    res.status(500).json({ success: false, message: "Failed to download file" });
+  }
+});
+
+// Upload files
+app.post("/api/files/upload", protect, upload.array("files"), (req, res) => {
+  try {
+    if (!req.files || req.files.length === 0) {
+      return res.status(400).json({ success: false, message: "No files uploaded" });
+    }
+
+    const uploadedFiles = req.files.map(file => ({
+      name: file.originalname,
+      size: file.size
+    }));
+
+    res.json({ success: true, message: "Files uploaded successfully", files: uploadedFiles });
+  } catch (err) {
+    console.error("Error uploading files:", err);
+    res.status(500).json({ success: false, message: "Failed to upload files" });
+  }
+});
+
+// Delete a file
+app.delete("/api/files/:filename", protect, (req, res) => {
+  try {
+    const sharedFolderPath = path.join(process.cwd(), "uploads", "shared");
+    const filePath = path.join(sharedFolderPath, req.params.filename);
+
+    // Security check: ensure file is within shared folder
+    if (!filePath.startsWith(sharedFolderPath)) {
+      return res.status(403).json({ success: false, message: "Access denied" });
+    }
+
+    if (!fs.existsSync(filePath)) {
+      return res.status(404).json({ success: false, message: "File not found" });
+    }
+
+    fs.unlinkSync(filePath);
+    res.json({ success: true, message: "File deleted successfully" });
+  } catch (err) {
+    console.error("Error deleting file:", err);
+    res.status(500).json({ success: false, message: "Failed to delete file" });
+  }
+});
+
 
 // ====== Serve Static Frontend ======
 const publicPath = path.join(__dirname, "public");

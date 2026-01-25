@@ -236,7 +236,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (data.success) {
           showApp(data.user);
           if (data.user.email) {
-            window.loadFiles("");
+            window.loadFiles();
           }
         } else {
           showAuthForms();
@@ -373,6 +373,7 @@ async function handleOTPVerification(event) {
       console.log("Storing token:", data.token);
       localStorage.setItem("token", data.token);
       showApp(data.user);
+      window.loadFiles();
       alert("Login successful!");
     } else {
       alert(data.message || "Invalid OTP. Please try again.");
@@ -452,15 +453,338 @@ function showOTPForm() {
 function showApp(user) {
   document.getElementById("authContainer").style.display = "none";
   document.getElementById("appContainer").style.display = "block";
-  document.getElementById("welcomeUser").textContent = `Welcome, ${
-    user.name || user.email
-  }!`;
+  document.getElementById("welcomeUser").textContent = `Welcome, ${user.name || user.email
+    }!`;
 }
 
-// Load files for the logged-in user (stub function, implement as needed)
-window.loadFiles = function (folder) {
-  console.log(`Loading files for folder: ${folder}`);
+// Load files for the logged-in user
+window.loadFiles = async function () {
+  const token = localStorage.getItem("token");
+  if (!token) {
+    console.error("No token found");
+    return;
+  }
+
+  try {
+    const response = await fetch("/api/files", {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    const data = await response.json();
+
+    if (data.success) {
+      renderFileList(data.files);
+    } else {
+      console.error("Failed to load files:", data.message);
+      document.getElementById("fileListContainer").innerHTML =
+        '<p style="text-align: center; color: #dc3545;">Failed to load files</p>';
+    }
+  } catch (error) {
+    console.error("Error loading files:", error);
+    document.getElementById("fileListContainer").innerHTML =
+      '<p style="text-align: center; color: #dc3545;">Error loading files</p>';
+  }
 };
+
+// Render file list in the UI
+function renderFileList(files) {
+  const container = document.getElementById("fileListContainer");
+
+  if (!files || files.length === 0) {
+    container.innerHTML =
+      '<p style="text-align: center; color: #6c757d;"><i class="fas fa-folder-open"></i><br>No files yet. Upload some files to get started!</p>';
+    return;
+  }
+
+  let html = '<table style="width: 100%; border-collapse: collapse;">';
+  html += '<thead><tr style="border-bottom: 2px solid #dee2e6;">';
+  html += '<th style="text-align: left; padding: 12px;">Name</th>';
+  html += '<th style="text-align: left; padding: 12px;">Size</th>';
+  html += '<th style="text-align: left; padding: 12px;">Modified</th>';
+  html += '<th style="text-align: right; padding: 12px;">Actions</th>';
+  html += '</tr></thead><tbody>';
+
+  files.forEach((file) => {
+    const sizeKB = (file.size / 1024).toFixed(2);
+    const date = new Date(file.modified).toLocaleString();
+
+    html += '<tr style="border-bottom: 1px solid #dee2e6;">';
+    html += `<td style="padding: 12px;"><i class="fas fa-file"></i> ${file.name}</td>`;
+    html += `<td style="padding: 12px;">${sizeKB} KB</td>`;
+    html += `<td style="padding: 12px;">${date}</td>`;
+    html += '<td style="padding: 12px; text-align: right;">';
+    html += `<button onclick="downloadFile('${file.name}')" style="padding: 6px 12px; background: #007bff; color: white; border: none; border-radius: 4px; cursor: pointer; margin-right: 5px;"><i class="fas fa-download"></i> Download</button>`;
+    html += `<button onclick="deleteFile('${file.name}')" style="padding: 6px 12px; background: #dc3545; color: white; border: none; border-radius: 4px; cursor: pointer;"><i class="fas fa-trash"></i> Delete</button>`;
+    html += '</td>';
+    html += '</tr>';
+  });
+
+  html += '</tbody></table>';
+  container.innerHTML = html;
+}
+
+// Handle file upload
+async function handleFileUpload(event) {
+  event.preventDefault();
+
+  const fileInput = document.getElementById("fileInput");
+  const files = fileInput.files;
+
+  if (!files || files.length === 0) {
+    alert("Please select files to upload");
+    return;
+  }
+
+  const token = localStorage.getItem("token");
+  if (!token) {
+    alert("Please login first");
+    return;
+  }
+
+  const formData = new FormData();
+  for (let i = 0; i < files.length; i++) {
+    formData.append("files", files[i]);
+  }
+
+  try {
+    const response = await fetch("/api/files/upload", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+      body: formData,
+    });
+
+    const data = await response.json();
+
+    if (data.success) {
+      alert(`Successfully uploaded ${data.files.length} file(s)`);
+      fileInput.value = ""; // Clear the input
+      window.loadFiles(); // Reload file list
+    } else {
+      alert("Upload failed: " + data.message);
+    }
+  } catch (error) {
+    console.error("Upload error:", error);
+    alert("An error occurred during upload");
+  }
+}
+
+// Download a file (with OTP verification)
+let pendingOTPFilename = null;
+let pendingOTPAction = null; // 'access' or 'delete'
+
+async function downloadFile(filename) {
+  const token = localStorage.getItem("token");
+  if (!token) {
+    alert("Please login first");
+    return;
+  }
+
+  // Store filename and action for later use
+  pendingOTPFilename = filename;
+  pendingOTPAction = "access";
+
+  // Request OTP for file access
+  try {
+    const response = await fetch("/api/files/request-access-otp", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ filename, type: "access" }),
+    });
+
+    const data = await response.json();
+
+    if (data.success) {
+      // Show OTP modal
+      showFileAccessOTPModal(filename, "access");
+    } else {
+      alert("Failed to request OTP: " + data.message);
+    }
+  } catch (error) {
+    console.error("OTP request error:", error);
+    alert("An error occurred while requesting OTP");
+  }
+}
+
+// Show file access OTP modal
+function showFileAccessOTPModal(filename, action) {
+  const title = document.getElementById("fileAccessTitle");
+  const message = document.getElementById("fileAccessMessage");
+  const submitBtn = document.getElementById("fileAccessSubmitBtn");
+
+  if (action === "delete") {
+    title.textContent = "Confirm Deletion";
+    message.textContent = "Enter the OTP sent to your email to DELETE this file.";
+    submitBtn.innerHTML = '<i class="fas fa-trash"></i> Verify & Delete';
+    submitBtn.style.background = "#dc3545";
+  } else {
+    title.textContent = "File Access Verification";
+    message.textContent = "Enter the OTP sent to your email to access this file.";
+    submitBtn.innerHTML = '<i class="fas fa-check"></i> Verify & Download';
+    submitBtn.style.background = "#28a745";
+  }
+
+  document.getElementById("fileAccessFilename").textContent = `File: ${filename}`;
+  document.getElementById("fileAccessOTPInput").value = "";
+  document.getElementById("fileAccessOTPModal").style.display = "flex";
+  document.getElementById("fileAccessOTPInput").focus();
+}
+
+// Close file access OTP modal
+function closeFileAccessOTPModal() {
+  document.getElementById("fileAccessOTPModal").style.display = "none";
+  pendingOTPFilename = null;
+  pendingOTPAction = null;
+}
+
+// Verify file access OTP and perform action
+async function verifyFileAccessOTP(event) {
+  event.preventDefault();
+
+  const otp = document.getElementById("fileAccessOTPInput").value.trim();
+  const filename = pendingOTPFilename;
+  const action = pendingOTPAction;
+
+  if (!otp || !filename || !action) {
+    alert("Invalid session or missing OTP");
+    return;
+  }
+
+  const token = localStorage.getItem("token");
+  if (!token) {
+    alert("Please login first");
+    return;
+  }
+
+  try {
+    // Verify OTP
+    const verifyResponse = await fetch("/api/files/verify-access-otp", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ otp, filename }),
+    });
+
+    const verifyData = await verifyResponse.json();
+
+    if (verifyData.success) {
+      // OTP verified, now perform the action
+      closeFileAccessOTPModal();
+
+      if (action === "delete") {
+        await executeDelete(filename, token);
+      } else {
+        await executeDownload(filename, token);
+      }
+    } else {
+      alert("OTP verification failed: " + verifyData.message);
+    }
+  } catch (error) {
+    console.error("Verification error:", error);
+    alert("An error occurred during verification");
+  }
+}
+
+async function executeDownload(filename, token) {
+  try {
+    const downloadResponse = await fetch(`/api/files/${encodeURIComponent(filename)}`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    if (downloadResponse.ok) {
+      const blob = await downloadResponse.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+      alert("File downloaded successfully!");
+    } else {
+      alert("Failed to download file");
+    }
+  } catch (error) {
+    console.error("Download execution error:", error);
+    alert("Error downloading file");
+  }
+}
+
+async function executeDelete(filename, token) {
+  try {
+    const response = await fetch(`/api/files/${encodeURIComponent(filename)}`, {
+      method: "DELETE",
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    const data = await response.json();
+
+    if (data.success) {
+      alert("File deleted successfully");
+      window.loadFiles(); // Reload file list
+    } else {
+      alert("Failed to delete file: " + data.message);
+    }
+  } catch (error) {
+    console.error("Delete execution error:", error);
+    alert("Error deleting file");
+  }
+}
+
+// Delete a file (Trigger OTP flow)
+async function deleteFile(filename) {
+  if (!confirm(`Are you sure you want to delete "${filename}"?`)) {
+    return;
+  }
+
+  const token = localStorage.getItem("token");
+  if (!token) {
+    alert("Please login first");
+    return;
+  }
+
+  // Store metadata for the OTP flow
+  pendingOTPFilename = filename;
+  pendingOTPAction = "delete";
+
+  // Request OTP for file deletion
+  try {
+    const response = await fetch("/api/files/request-access-otp", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ filename, type: "delete" }),
+    });
+
+    const data = await response.json();
+
+    if (data.success) {
+      // Show OTP modal with delete context
+      showFileAccessOTPModal(filename, "delete");
+    } else {
+      alert("Failed to request OTP: " + data.message);
+    }
+  } catch (error) {
+    console.error("OTP request error:", error);
+    alert("An error occurred while requesting OTP");
+  }
+}
+
 
 // Logout function
 function logout() {
